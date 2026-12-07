@@ -22,6 +22,7 @@ import requests
 
 import backups
 import diagnose
+import meter
 import proxmox
 import usage
 
@@ -37,6 +38,7 @@ HELP = """<b>NOC bot</b>
 /speed – download and upload on each link right now
 /usage – data used this month per ISP and link, caps, top devices (/usage 2026-10 for another month)
 /today – data used today so far (/today yesterday)
+/meter – electricity meters: kWh, voltage, current, today's use
 /dns – Pi-holes, ad-blocking, VIP
 /optics – fibre ONT readings
 /devices – devices that are down (/devices all)
@@ -53,6 +55,7 @@ HELP = """<b>NOC bot</b>
 COMMANDS = [("status", "Everything at a glance"), ("problems", "What is currently not OK"),
             ("wan", "Internet links and groups"), ("speed", "Download and upload on each link right now"),
             ("usage", "Data used this month, caps and top devices"), ("today", "Data used today so far"),
+            ("meter", "Electricity meters: kWh, voltage, today's use"),
             ("dns", "Pi-holes, ad-blocking, VIP"), ("optics", "Fibre ONT readings"),
             ("devices", "Devices that are down"), ("backups", "Proxmox backups"),
             ("diagnose", "Why a link is down: /diagnose <link|group>"),
@@ -526,6 +529,7 @@ class Telegram:
                     "/wan": self.cmd_wan, "/dns": self.cmd_dns, "/optics": self.cmd_optics,
                     "/devices": self.cmd_devices, "/problems": self.cmd_problems,
                     "/usage": self.cmd_usage, "/today": self.cmd_today, "/speed": self.cmd_speed,
+                    "/meter": self.cmd_meter,
                     "/backups": lambda a: self.backups.overview(self.noc.SITE_NAME)}
         if cmd == "/restart":
             return self.cmd_restart(chat, arg)
@@ -641,6 +645,10 @@ class Telegram:
         if age is not None and age > 180:
             return f"The data counter's last reading is {ago(age)} old, so there is no current figure. {e(str(col.error or ''))}"
         return usage.speed_text(col.rates, noc.wan_groups(), noc.SITE_NAME, tested, age)
+
+    def cmd_meter(self, _):
+        """Electricity meters (app/meter.py's collector): its last readings, no new read."""
+        return meter.text(self.noc.METER.view(), self.noc.SITE_NAME)
 
     def cmd_dns(self, _):
         d = self.noc.cached("dns", 10, self.noc.collect_dns)

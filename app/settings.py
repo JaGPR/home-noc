@@ -48,6 +48,8 @@ def current(noc):
         "monitoring": {k: tg[k] for k in MONITORING_DEFAULTS},
         "onts": [{"name": o["name"], "path": o["path"]} for o in noc.ONT_CACHES],
         "protected_ports": {str(k): v for k, v in sorted(noc.PROTECTED_PORTS.items())},
+        "meter": {**{k: v for k, v in (C.get("meter") or {}).items()},
+                  "mobile_set": _secret_set(noc, "HPSEBL_MOBILE"), "password_set": _secret_set(noc, "HPSEBL_PASSWORD")},
         "wan": {"groups": noc.wan_groups(), "paths": R.get("wan_paths") or {},
                 "candidates": noc.wan_candidates(),
                 "devices": [d["name"] for d in C.get("devices", [])],
@@ -330,4 +332,93 @@ def plan(noc, kind, p):
         return "Update protected switch ports", detail, None, commit(
             lambda: C.setdefault("switch", {}).__setitem__("protected_ports", new)), ["switch"]
 
+    if kind == "settings_meter":
+        return _plan_meter(noc, p, detail, commit)
+
     raise ValueError("unknown settings section")
+
+
+METER_LIMITS = {"interval_s": (300, 3600, "Read every (seconds)"), "volt_low": (150, 240, "Low voltage alert below (V)"),
+                "volt_high": (230, 300, "High voltage alert above (V)"),
+                "confirm_readings": (1, 10, "Readings in a row before a voltage alert"),
+                "stale_h": (1, 48, "Meter counts as silent after (hours)"),
+                "fail_alert_min": (10, 1440, "Alert when readings fail for (minutes)"),
+                "demand_pct": (0, 150, "Demand alert at (% of the sanctioned load, 0 = off)")}
+
+
+def _plan_meter(noc, p, detail, commit):
+    """Electricity meters (app/meter.py): on/off, the HPSEBL login (write-only), how often, alert limits, names.
+    A new mobile number or password is tested in the preview by logging in once."""
+    import hpsebl
+    import meter
+    C = noc.C
+    old = meter.settings(C.get("meter"))
+    new = dict(old)
+    for k, (lo, hi, label) in METER_LIMITS.items():
+        try:
+            n = int(p.get(k, old[k]))
+        except (TypeError, ValueError):
+            raise ValueError(f"{label}: must be a whole number") from None
+        if not lo <= n <= hi:
+            raise ValueError(f"{label}: must be {lo}-{hi}")
+        new[k] = n
+        _change(detail, label, str(old[k]), str(n))
+    if new["volt_low"] >= new["volt_high"]:
+        raise ValueError("the low voltage limit must be below the high one")
+    for k, label in (("enabled", "Read the meters"), ("alerts", "Telegram alerts for the meters")):
+        v = p.get(k, old[k])
+        if not isinstance(v, bool):
+            raise ValueError(f"{label}: must be on or off")
+        new[k] = v
+        _change(detail, label, "on" if old[k] else "off", "on" if v else "off")
+    names = {}
+    given = p["names"] if isinstance(p.get("names"), dict) else old["names"]
+    for cid, name in given.items():
+        cid, name = str(cid), str(name or "").strip()
+        if not cid.isdigit() or len(cid) > 20:
+            raise ValueError(f"'{cid}' is not a connection ID")
+        if name and not LABEL.fullmatch(name):
+            raise ValueError(f"name for {meter.short(cid)}: up to 60 characters, without quotes, < > or backslash")
+        if name:
+            names[cid] = name
+    new["names"] = names
+    for cid in sorted(set(names) | set(old["names"])):
+        _change(detail, f"Name of {meter.short(cid)}", old["names"].get(cid), names.get(cid))
+    conns = p.get("connections", old["connections"])
+    if not isinstance(conns, list) or any(not str(c).isdigit() or len(str(c)) > 20 for c in conns):
+        raise ValueError("connections must be a list of connection IDs (empty = every one on the account)")
+    new["connections"] = [str(c) for c in conns]
+    _change(detail, "Connections read", ", ".join(map(meter.short, old["connections"])) or "all on the account",
+            ", ".join(map(meter.short, new["connections"])) or "all on the account")
+    mobile = _secret_value(p.get("mobile"), "mobile number").replace(" ", "")
+    password = _secret_value(p.get("password"), "password")
+    if mobile and not (mobile.isdigit() and len(mobile) == 10):
+        raise ValueError("the HPSEBL mobile number must be 10 digits (the one you sign in to the app with)")
+    secrets = {}
+    if mobile:
+        secrets["HPSEBL_MOBILE"] = mobile
+    if password:
+        secrets["HPSEBL_PASSWORD"] = password
+    _change(detail, "HPSEBL mobile number", None, mobile, secret=True)
+    _change(detail, "HPSEBL password", None, password, secret=True)
+    use_mobile, use_pass = mobile or noc.E.get("HPSEBL_MOBILE", ""), password or noc.E.get("HPSEBL_PASSWORD", "")
+    if new["enabled"] and not (use_mobile and use_pass):
+        raise ValueError("set the HPSEBL mobile number and password to turn the meters on")
+    if secrets:
+        try:
+            found = hpsebl.check_login(use_mobile, use_pass)
+        except hpsebl.AuthError as ex:
+            raise ValueError(f"HPSEBL login test failed: {ex}") from None
+        detail.append(f"HPSEBL login tested: OK, {len(found)} connection(s) on the account: "
+                      + ", ".join(f"{meter.short(c)} {lbl}".strip() for c, lbl in found))
+    if not detail:
+        raise ValueError("nothing changed")
+
+    def mutate():
+        C["meter"] = {k: new[k] for k in meter.DEFAULTS}
+
+    def after():
+        col = getattr(noc, "METER", None)
+        if col is not None:
+            col.poke()
+    return "Electricity meters", detail, None, commit(mutate, secrets, after), []

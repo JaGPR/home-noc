@@ -69,6 +69,41 @@ panel("timeseries", "Hourly speed test", [ts(f"noc_wan_speedtest_mbps{{{ISP}}}",
 panel("timeseries", "Fibre received power", [ts("noc_ont_rx_dbm", "{{ont}}")], 0, 39, 12, 7, "dBm")
 panel("timeseries", "Fibre module temperature", [ts("noc_ont_temp_celsius", "{{ont}}")], 12, 39, 12, 7, "celsius")
 
+# electricity meters (app/meter.py): the meter reports every 15-30 min, so lines are steps, not curves
+STEP = {"custom": {"lineInterpolation": "stepAfter", "spanNulls": True}}
+row("Electricity", 46)
+panel("stat", "Today so far", [ts("noc_meter_today_kwh", "{{name}}")], 0, 47, 6, 4, "kwatth",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+panel("stat", "Voltage now", [ts("noc_meter_voltage_volts", "{{name}}")], 6, 47, 6, 4, "volt",
+      options={"textMode": "value_and_name", "colorMode": "background"},
+      defaults={"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [
+          {"color": "red", "value": None}, {"color": "orange", "value": 200}, {"color": "green", "value": 210},
+          {"color": "orange", "value": 245}, {"color": "red", "value": 250}]}})
+panel("stat", "Load now (V × A)", [ts("noc_meter_apparent_power_va", "{{name}}")], 12, 47, 6, 4, "voltamp",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+panel("stat", "Minutes since the meter reported", [ts("(time() - noc_meter_reading_timestamp_seconds) / 60", "{{name}}")], 18, 47, 6, 4, "m",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+panel("timeseries", "kWh per day", [ts("increase(noc_meter_kwh_total[1d])", "{{name}}", interval="1d")], 0, 51, 12, 8, "kwatth",
+      defaults=BARS)
+panel("timeseries", "kWh per hour", [ts("increase(noc_meter_kwh_total[1h])", "{{name}}", interval="1h")], 12, 51, 12, 8, "kwatth",
+      defaults=BARS)
+panel("timeseries", "Voltage", [ts("noc_meter_voltage_volts", "{{name}}")], 0, 59, 8, 8, "volt", defaults=STEP)
+panel("timeseries", "Current", [ts("noc_meter_current_amps", "{{name}}")], 8, 59, 8, 8, "amp", defaults=STEP)
+panel("timeseries", "Load (V × A)", [ts("noc_meter_apparent_power_va", "{{name}}")], 16, 59, 8, 8, "voltamp", defaults=STEP)
+# the portal's 15-minute load profile, sanctioned load and predicted bill
+panel("timeseries", "Demand every 15 min vs sanctioned load", [ts("noc_meter_demand_kw", "{{name}}"),
+      ts("noc_meter_sanctioned_kw", "{{name}} sanctioned")], 0, 67, 12, 8, "kwatt", defaults=STEP,
+      fieldConfig={"defaults": {"unit": "kwatt", **STEP}, "overrides": [{"matcher": {"id": "byRegexp", "options": ".*sanctioned"},
+                   "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [8, 6]}}]}]})
+panel("timeseries", "Power factor", [ts("noc_meter_power_factor", "{{name}}")], 12, 67, 12, 8, "none",
+      defaults={**STEP, "min": 0, "max": 1, "color": {"mode": "palette-classic"}})
+panel("stat", "Predicted bill this month", [ts("noc_meter_predicted_bill_inr", "{{name}}")], 0, 75, 8, 4, "currencyINR",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+panel("stat", "Peak demand today", [ts("noc_meter_peak_today_kw", "{{name}}")], 8, 75, 8, 4, "kwatt",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+panel("stat", "Peak demand this month", [ts("noc_meter_month_peak_kw", "{{name}}")], 16, 75, 8, 4, "kwatt",
+      options={"textMode": "value_and_name", "colorMode": "none"})
+
 dashboard = {
     "uid": "home-noc", "title": "Home NOC", "tags": ["home-noc"], "timezone": "browser", "schemaVersion": 39, "version": 1,
     "refresh": "30s", "time": {"from": "now-24h", "to": "now"}, "editable": True, "graphTooltip": 1,

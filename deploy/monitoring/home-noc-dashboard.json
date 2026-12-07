@@ -729,6 +729,601 @@
     "overrides": []
    },
    "options": {}
+  },
+  {
+   "id": 21,
+   "type": "row",
+   "title": "Electricity",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 46,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 22,
+   "type": "stat",
+   "title": "Today so far",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 47,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_today_kwh",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatth"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
+  },
+  {
+   "id": 23,
+   "type": "stat",
+   "title": "Voltage now",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 47,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_voltage_volts",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "volt",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 200
+       },
+       {
+        "color": "green",
+        "value": 210
+       },
+       {
+        "color": "orange",
+        "value": 245
+       },
+       {
+        "color": "red",
+        "value": 250
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "background"
+   }
+  },
+  {
+   "id": 24,
+   "type": "stat",
+   "title": "Load now (V \u00d7 A)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 47,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_apparent_power_va",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "voltamp"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
+  },
+  {
+   "id": 25,
+   "type": "stat",
+   "title": "Minutes since the meter reported",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 47,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "(time() - noc_meter_reading_timestamp_seconds) / 60",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "m"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
+  },
+  {
+   "id": 26,
+   "type": "timeseries",
+   "title": "kWh per day",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 51,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "increase(noc_meter_kwh_total[1d])",
+     "legendFormat": "{{name}}",
+     "interval": "1d"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatth",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 80,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 27,
+   "type": "timeseries",
+   "title": "kWh per hour",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 51,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "increase(noc_meter_kwh_total[1h])",
+     "legendFormat": "{{name}}",
+     "interval": "1h"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatth",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 80,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 28,
+   "type": "timeseries",
+   "title": "Voltage",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 59,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_voltage_volts",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "volt",
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 29,
+   "type": "timeseries",
+   "title": "Current",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 59,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_current_amps",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "amp",
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 30,
+   "type": "timeseries",
+   "title": "Load (V \u00d7 A)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 59,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_apparent_power_va",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "voltamp",
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 31,
+   "type": "timeseries",
+   "title": "Demand every 15 min vs sanctioned load",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 67,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_demand_kw",
+     "legendFormat": "{{name}}"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "B",
+     "expr": "noc_meter_sanctioned_kw",
+     "legendFormat": "{{name}} sanctioned"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatt",
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "spanNulls": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".*sanctioned"
+      },
+      "properties": [
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 32,
+   "type": "timeseries",
+   "title": "Power factor",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 67,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_power_factor",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineInterpolation": "stepAfter",
+      "spanNulls": true
+     },
+     "min": 0,
+     "max": 1,
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 33,
+   "type": "stat",
+   "title": "Predicted bill this month",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 75,
+    "w": 8,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_predicted_bill_inr",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyINR"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
+  },
+  {
+   "id": 34,
+   "type": "stat",
+   "title": "Peak demand today",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 75,
+    "w": 8,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_peak_today_kw",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatt"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
+  },
+  {
+   "id": 35,
+   "type": "stat",
+   "title": "Peak demand this month",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "noc-prom"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 75,
+    "w": 8,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "noc-prom"
+     },
+     "refId": "A",
+     "expr": "noc_meter_month_peak_kw",
+     "legendFormat": "{{name}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "kwatt"
+    },
+    "overrides": []
+   },
+   "options": {
+    "textMode": "value_and_name",
+    "colorMode": "none"
+   }
   }
  ]
 }

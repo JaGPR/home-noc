@@ -27,7 +27,18 @@ sys.path.insert(0, str(ROOT / "app"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 import app as noc  # noqa: E402
+import meter  # noqa: E402
 import metrics as M  # noqa: E402
+
+# one electricity meter (app/meter.py), as METER.view() gives it; documentation-style numbers only
+METER_VIEW = {"meters": [{"id": "100000000001", "label": "Home (…0001)", "no_meter": False, "error": None,
+                          "info": {"mtrno": "SA0000001"}, "today_kwh": 3.25, "demand_kw": 0.46, "pf": 0.65,
+                          "peak_today": {"time": "19:30", "kw": 2.1}, "month_peak_kw": 2.6, "sanction_kw": 4.0,
+                          "bill": {"amount": 620.284, "kwh": 159.867},
+                          "last": {"meter": "SA0000001", "ts": 1796000000, "kwh": 1234.5, "kwh_export": 0.0, "v": 231.4,
+                                   "a": 1.25, "va": 289.2, "md_kw": 1.9}},
+                         {"id": "100000000002", "label": "…0002", "no_meter": True, "error": None, "info": {}, "last": None,
+                          "today_kwh": None}]}
 
 ROUTER = {"interfaces": [{"name": "wan1", "device": "pppoe-wan1", "up": True, "ip": "192.0.2.1/32"},
                          {"name": "wan2", "device": "pppoe-wan2", "up": False, "ip": ""}],
@@ -49,7 +60,8 @@ def lines(text, name):
 class Render(unittest.TestCase):
     def setUp(self):
         self.text = M.render(M.samples(STORE, {"wan1": [8e6, 1e6]}, ROUTER, GROUPS, {"wan1", "wan2"}, None,
-                                       [{"mbps": {"wan1": 300, "wan2": 39}}, {"mbps": {"wan1": 320}}], NOW))
+                                       [{"mbps": {"wan1": 300, "wan2": 39}}, {"mbps": {"wan1": 320}}], NOW)
+                             + meter.samples(METER_VIEW))
 
     @data(("noc_wan_up", ['noc_wan_up{wan="wan1",isp="isp-a",device="pppoe-wan1"} 1', 'noc_wan_up{wan="wan2",isp="isp-a",device="pppoe-wan2"} 0']),
           ("noc_wan_rate_bits", ['noc_wan_rate_bits{wan="wan1",isp="isp-a",direction="down"} 8000000',
@@ -68,7 +80,12 @@ class Render(unittest.TestCase):
           ("noc_wan_loss_percent", ['noc_wan_loss_percent{wan="wan1"} 0', 'noc_wan_loss_percent{wan="wan2"} 100']),
           ("noc_wan_speedtest_mbps", ['noc_wan_speedtest_mbps{wan="wan1",isp="isp-a"} 320', 'noc_wan_speedtest_mbps{wan="wan2",isp="isp-a"} 39']),
           ("noc_ont_rx_dbm", ['noc_ont_rx_dbm{ont="ONT \\"a\\""} -18.27']),
-          ("noc_usage_since_seconds", ["noc_usage_since_seconds 1795000000"]))
+          ("noc_usage_since_seconds", ["noc_usage_since_seconds 1795000000"]),
+          ("noc_meter_kwh_total", ['noc_meter_kwh_total{conid="100000000001",name="Home (…0001)",meter="SA0000001"} 1234.5']),
+          ("noc_meter_voltage_volts", ['noc_meter_voltage_volts{conid="100000000001",name="Home (…0001)",meter="SA0000001"} 231.4']),
+          ("noc_meter_apparent_power_va", ['noc_meter_apparent_power_va{conid="100000000001",name="Home (…0001)",meter="SA0000001"} 289.2']),
+          ("noc_meter_reading_timestamp_seconds", ['noc_meter_reading_timestamp_seconds{conid="100000000001",name="Home (…0001)",meter="SA0000001"} 1796000000']),
+          ("noc_meter_read_ok", ['noc_meter_read_ok{conid="100000000001",name="Home (…0001)",meter="SA0000001"} 1']))
     @unpack
     def test_metric(self, name, want):
         self.assertEqual(lines(self.text, name), want)

@@ -33,6 +33,7 @@ import proxmox
 import settings
 import speedtab
 import metrics
+import meter
 import usage
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -1534,6 +1535,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)  # the page is ~160 KB, ~3
 TG = notify.Telegram(sys.modules[__name__])
 SPEED_TESTS, SPEED_LOAD = speedtab.Tests(sys.modules[__name__]), speedtab.Load()
 USAGE = usage.Collector(sys.modules[__name__])
+METER = meter.Collector(sys.modules[__name__])
 
 
 @app.on_event("startup")
@@ -1543,6 +1545,7 @@ def start_workers():
     if os.environ.get("NOC_NO_WORKERS") != "1":
         TG.start()
         USAGE.start()
+        METER.start()
 SESSION_KEY = E["NOC_SESSION_KEY"].encode()
 SESSION_HOURS = 12
 
@@ -1827,8 +1830,23 @@ def prometheus_metrics(request: Request):
     r = cached("router", 15, collect_router, VIEW_STALE)
     hist = list(reversed(tail_jsonl(VAR / "speedwatch.jsonl", 48)))
     body = metrics.render(metrics.samples(USAGE.store_copy(), USAGE.rates, r, wan_groups(), wan_ifaces(), C.get("devices"),
-                                          speedtab.history_rows(hist)))
+                                          speedtab.history_rows(hist)) + meter.samples(METER.view()))
     return Response(body, media_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+@app.get("/api/meter")
+def api_meter():
+    """Electricity meters: latest reading, daily kWh, the portal's last 7 days, alerts (app/meter.py)."""
+    return METER.view()
+
+
+@app.post("/api/meter/read")
+def api_meter_read():
+    """Read the meters now instead of at the next interval (the Energy page's Read now). Changes nothing."""
+    if not METER.cfg()["enabled"]:
+        return JSONResponse({"error": "the meters are off"}, status_code=409)
+    METER.poke()
+    return {"ok": True}
 
 
 @app.post("/api/speed/test")

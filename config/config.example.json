@@ -133,5 +133,18 @@
     "check_every_s": 30,
     "confirm_checks": 2,
     "ont_stale_s": 180
+  },
+  "meter": {
+    "enabled": false,
+    "interval_s": 600,
+    "connections": [],
+    "names": {},
+    "volt_low": 200,
+    "volt_high": 250,
+    "confirm_readings": 2,
+    "stale_h": 3,
+    "fail_alert_min": 60,
+    "alerts": true,
+    "demand_pct": 90
   }
 }

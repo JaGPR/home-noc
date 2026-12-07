@@ -307,7 +307,7 @@
     <button data-t="switch">Switch</button><button data-t="router">Router</button>
     <div class="navh">Router (OpenWrt)</div><button data-t="interfaces">Interfaces</button><button data-t="netdevs">Network devices</button><button data-t="mwan">MultiWAN</button><button data-t="speed">Speed</button>
     <div class="navh">More</div>
-    <button data-t="wifi">Wi-Fi</button><button data-t="devices">Devices</button><button data-t="proxmox">Proxmox</button><button data-t="alerts">Alerts</button><button data-t="settings">Settings</button><button data-t="audit">Audit log</button>
+    <button data-t="energy">Energy</button><button data-t="wifi">Wi-Fi</button><button data-t="devices">Devices</button><button data-t="proxmox">Proxmox</button><button data-t="alerts">Alerts</button><button data-t="settings">Settings</button><button data-t="audit">Audit log</button>
   </nav>
   <div class="side-foot">
     <button id="theme" type="button" title="Theme"></button>
@@ -467,6 +467,7 @@ const ICON = {
   switch: svg('<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 12h1M9.5 12h1M13 12h1M16.5 12h1"/>'),
   router: svg('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M8.5 9.5a5 5 0 0 1 7 0M6 7a8.5 8.5 0 0 1 12 0"/>'),
   speed: svg('<path d="M12 14l4-5"/><path d="M4.5 18a9 9 0 1 1 15 0"/><circle cx="12" cy="14" r="1.5"/>'),
+  energy: svg('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'),
   wifi: svg('<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>'),
   devices: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
   proxmox: svg('<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'),
@@ -490,7 +491,7 @@ const ICON = {
   more: svg('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
 };
 const GROUP_LABEL = {core: 'Core', isp: 'ISP boxes', dns: 'DNS', server: 'Servers', iot: 'IoT', client: 'Clients', other: 'Other'};
-const TITLES = {interfaces: 'Interfaces', netdevs: 'Network devices', mwan: 'MultiWAN', speed: 'Speed', overview: 'Overview', dns: 'DNS', switch: 'Switch', router: 'Router', wifi: 'Wi-Fi', devices: 'Devices',
+const TITLES = {interfaces: 'Interfaces', netdevs: 'Network devices', mwan: 'MultiWAN', speed: 'Speed', energy: 'Energy', overview: 'Overview', dns: 'DNS', switch: 'Switch', router: 'Router', wifi: 'Wi-Fi', devices: 'Devices',
                 proxmox: 'Proxmox', alerts: 'Alerts', settings: 'Settings', audit: 'Audit log'};
 
 function toast(msg, kind = 'ok') {
@@ -1033,6 +1034,66 @@ function capsDialog(u) {
         {key: 'summary_hour', label: 'At', type: 'select', options: [...Array(24).keys()].map(h => ({value: String(h), label: String(h).padStart(2, '0') + ':00'}))}]}],
     onSubmit: v => act('usage_set', {caps_gb: Object.fromEntries(names.map(n => [n, v['cap_' + n] === '' ? null : v['cap_' + n]])),
                                      daily_summary: !!v.daily_summary, summary_hour: +v.summary_hour})});
+}
+
+// ---------- electricity meters: HPSEBL login (write-only), how often, alert limits, names (app/meter.py)
+function meterDialog(d) {
+  const st = d.settings || {}, names = st.names || {};
+  const meters = (d.meters || []).filter(m => !m.no_meter);
+  const values = {enabled: d.enabled || !d.configured, interval_min: String(Math.round((st.interval_s || 600) / 60)), alerts: st.alerts !== false,
+                  volt_low: st.volt_low ?? 200, volt_high: st.volt_high ?? 250, confirm_readings: st.confirm_readings ?? 2,
+                  stale_h: st.stale_h ?? 3, fail_alert_min: st.fail_alert_min ?? 60, demand_pct: st.demand_pct ?? 90, mobile: '', password: ''};
+  meters.forEach(m => { values['name_' + m.id] = names[m.id] || ''; });
+  const keep = d.configured ? 'set: leave empty to keep' : 'not set';
+  formDialog({
+    title: 'Electricity meters',
+    intro: 'The NOC reads your HPSEBL smart meters the way the HPSEBL app does. The mobile number and password are write-only: the page never shows them, and a new one is tested in the preview.',
+    values,
+    sections: [
+      {title: 'HPSEBL login', fields: [
+        {key: 'mobile', label: 'Mobile number', type: 'password', placeholder: keep, help: 'The 10-digit number you sign in to the HPSEBL app with.'},
+        {key: 'password', label: 'Password', type: 'password', placeholder: keep}]},
+      {title: 'Reading', fields: [
+        {key: 'enabled', label: 'Read the meters', type: 'checkbox'},
+        {key: 'interval_min', label: 'Every', type: 'select', options: [5, 10, 15, 30, 60].map(n => ({value: String(n), label: `${n} minutes`})),
+         help: 'The meters report on their own schedule (often every 15–30 minutes); reading more often only finds a new value sooner.'}]},
+      {title: 'Alerts on Telegram', fields: [
+        {key: 'alerts', label: 'Send meter alerts', type: 'checkbox'},
+        {key: 'volt_low', label: 'Low voltage below (V)', type: 'number', min: 150, max: 240},
+        {key: 'volt_high', label: 'High voltage above (V)', type: 'number', min: 230, max: 300},
+        {key: 'confirm_readings', label: 'New readings in a row before a voltage alert', type: 'number', min: 1, max: 10},
+        {key: 'stale_h', label: 'Alert when a meter is silent for (hours)', type: 'number', min: 1, max: 48},
+        {key: 'fail_alert_min', label: 'Alert when reading fails for (minutes)', type: 'number', min: 10, max: 1440},
+        {key: 'demand_pct', label: 'Demand alert at (% of the sanctioned load)', type: 'number', min: 0, max: 150,
+         help: 'Once a day per meter, when a 15-minute block reaches it. 0 = off.'}]},
+      ...(meters.length ? [{title: 'Names', fields: meters.map(m => ({key: 'name_' + m.id, label: `Connection ${m.short}`, type: 'text', placeholder: m.name || 'e.g. Home'}))}] : [])],
+    onSubmit: v => act('settings_meter', {enabled: !!v.enabled, alerts: !!v.alerts, interval_s: +v.interval_min * 60,
+      volt_low: +v.volt_low, volt_high: +v.volt_high, confirm_readings: +v.confirm_readings, stale_h: +v.stale_h, fail_alert_min: +v.fail_alert_min,
+      demand_pct: +v.demand_pct,
+      names: Object.fromEntries(meters.map(m => [m.id, v['name_' + m.id] || ''])), mobile: v.mobile || '', password: v.password || ''})});
+}
+
+// SVG bar chart of [{label, value, title}] (kWh per day); empty string when there is nothing to draw
+function kwhBars(rows, aria) {
+  const vals = rows.filter(r => typeof r.value === 'number');
+  if (!vals.length) return '';
+  const max = Math.max(0.1, ...vals.map(r => r.value));
+  return `<svg viewBox="0 0 ${rows.length * 10} 40" height="56" style="width:100%;max-width:${Math.max(120, rows.length * 16)}px;display:block" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">
+    ${rows.map((r, i) => { const h = typeof r.value === 'number' ? Math.max(1, 38 * r.value / max) : 0;
+      return `<rect x="${i * 10 + 1}" y="${(40 - h).toFixed(1)}" width="8" height="${h.toFixed(1)}" fill="var(--accent)" ${r.partial ? 'opacity="0.5"' : ''}><title>${esc(r.title)}</title></rect>`; }).join('')}</svg>`;
+}
+
+// SVG bars of 15-minute blocks [{time, kw, kwh, pf}] with a dashed line at the sanctioned load (kW)
+function kwBlocks(blocks, limit, aria) {
+  const vals = (blocks || []).filter(b => typeof b.kw === 'number');
+  if (!vals.length) return '';
+  const top = Math.max(0.1, limit || 0, ...vals.map(b => b.kw)), n = 96, h = 40;
+  const y = v => (h - h * v / top).toFixed(1);
+  const pos = b => { const [hh, mm] = b.time.split(':').map(Number); return Math.max(0, Math.min(n - 1, Math.round((hh * 60 + mm) / 15) - 1)); };
+  return `<svg viewBox="0 0 ${n * 4} ${h}" height="64" style="width:100%;display:block" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">
+    ${vals.map(b => `<rect x="${pos(b) * 4 + 0.5}" y="${y(b.kw)}" width="3" height="${(h - y(b.kw)).toFixed(1)}" fill="${limit && b.kw >= limit ? 'var(--bad)' : 'var(--accent)'}"><title>${esc(b.time)}: ${b.kw.toFixed(2)} kW, ${(b.kwh ?? 0).toFixed(3)} kWh${b.pf != null ? ', PF ' + b.pf.toFixed(2) : ''}</title></rect>`).join('')}
+    ${limit ? `<line x1="0" x2="${n * 4}" y1="${y(limit)}" y2="${y(limit)}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1" vector-effect="non-scaling-stroke"><title>Sanctioned load ${limit} kW</title></line>` : ''}</svg>
+    <div class="row small" style="justify-content:space-between"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>`;
 }
 
 // ---------- router: devices, interfaces (wizard), mwan3
@@ -1934,6 +1995,69 @@ const VIEWS = {
     if (sel) sel.onchange = () => { VIEWS._usageMonth = sel.value; load(); };
     const capsBtn = $('#sp-caps-edit');
     if (capsBtn) capsBtn.onclick = () => capsDialog(u);
+  },
+
+  async energy() {
+    const d = await api('/api/meter');
+    const n = (v, dp = 1) => typeof v === 'number' ? v.toFixed(dp) : '–';
+    const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '–';
+    const ago = s => s == null ? '' : s < 90 ? `${s} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${(s / 3600).toFixed(1)} h ago`;
+    const st = d.settings || {}, meters = d.meters || [], real = meters.filter(m => !m.no_meter), none = meters.filter(m => m.no_meter);
+    const voltPill = m => m.volt === 'low' ? '<span class="pill warn">voltage low</span>' : m.volt === 'high' ? '<span class="pill bad">voltage high</span>' : m.volt === 'ok' ? '<span class="pill ok">voltage OK</span>' : '';
+    const stalePill = m => m.age_s != null && m.age_s > (st.stale_h || 3) * 3600 ? '<span class="pill warn">not reporting</span>' : '';
+    const rupees = v => typeof v === 'number' ? '₹' + Math.round(v).toLocaleString('en-IN') : '–';
+    const pfPill = pf => typeof pf !== 'number' ? '' : pf < 0.8 ? ' <span class="pill warn">low</span>' : '';
+    const card = m => {
+      const r = m.last, info = m.info || {}, lim = m.sanction_kw, b = m.block, pk = m.peak_today;
+      const days = (m.daily || []).map(x => ({value: x.kwh, partial: !x.complete, title: `${x.day}: ${n(x.kwh, 2)} kWh${x.complete ? '' : ' so far'}`}));
+      const pdays = (m.portal_days || []).length ? m.portal_days.map(x => ({value: x.kwh, title: `${x.day}: ${n(x.kwh, 2)} kWh, peak ${n(x.kw, 2)} kW`}))
+        : (m.week || []).map(x => ({value: x.kwh, title: `${x.day}: ${n(x.kwh, 2)} kWh`}));
+      const prof = (m.profile || []).length ? m.profile : m.profile_prev || [];
+      const profLabel = (m.profile || []).length ? 'today' : m.profile_prev_day ? esc(m.profile_prev_day) : '';
+      const months = (m.months || []).slice(-12).reverse();
+      return `<div class="card wide" data-meter="${esc(m.id)}"><div class="card-h"><h2>${esc(m.label)}</h2><span class="spacer"></span>${voltPill(m)} ${stalePill(m)}</div>
+        ${m.error ? `<div class="err small">Last read failed: ${esc(m.error)}</div>` : ''}
+        ${r ? `<div class="kv">
+          <dt>Total</dt><dd><b>${n(r.kwh, 1)} kWh</b></dd>
+          <dt>Today so far</dt><dd>${m.today_kwh != null ? `<b>${n(m.today_kwh, 2)} kWh</b>` : '<span class="small">after two readings today</span>'}</dd>
+          <dt>Voltage</dt><dd>${n(r.v, 1)} V</dd><dt>Current</dt><dd>${n(r.a, 2)} A</dd>
+          <dt>Load</dt><dd title="Voltage × current: an estimate">~${n(r.va, 0)} VA</dd>
+          ${b ? `<dt>Demand, last 15 min</dt><dd><b>${n(b.kw, 2)} kW</b>${lim ? ` <span class="small">of ${lim} kW sanctioned</span>` : ''} <span class="small">to ${esc(b.time)}</span></dd>
+          <dt>Power factor</dt><dd>${n(b.pf, 2)}${pfPill(b.pf)}</dd>` : ''}
+          ${pk ? `<dt>Peak today</dt><dd>${n(pk.kw, 2)} kW <span class="small">at ${esc(pk.time)}</span>${lim && pk.kw >= lim ? ' <span class="pill bad">over sanctioned</span>' : ''}</dd>` : ''}
+          <dt>Max demand</dt><dd>${n(r.md_kw, 2)} kW${m.month_peak_kw != null ? ` <span class="small">· this month ${n(m.month_peak_kw, 2)} kW</span>` : ''}</dd>
+          ${m.bill && m.bill.amount != null ? `<dt>Bill this month</dt><dd><b>~${rupees(m.bill.amount)}</b> <span class="small">predicted by HPSEBL${m.bill.kwh != null ? `, ≈${n(m.bill.kwh, 0)} kWh` : ''}</span></dd>` : ''}
+          ${r.kwh_export ? `<dt>Export</dt><dd>${n(r.kwh_export, 1)} kWh</dd>` : ''}
+          <dt>Meter time</dt><dd>${esc(when(r.ts))} <span class="small">${ago(m.age_s)}</span></dd></div>`
+          : `<div class="small">${d.enabled ? 'No reading yet.' : 'Not reading: the meters are off.'}</div>`}
+        ${m.extra_error ? `<div class="small err">Some portal figures failed: ${esc(m.extra_error)}</div>` : ''}
+        ${prof.length ? `<div class="small" style="margin-top:10px">Demand every 15 minutes, ${profLabel} (kW${lim ? '; dashed line: sanctioned load' : ''})</div>${kwBlocks(prof, lim, `${m.label}: demand every 15 minutes`)}` : ''}
+        ${days.length ? `<div class="small" style="margin-top:10px">kWh per day (NOC readings, last ${days.length} days; today paler)</div>${kwhBars(days, `${m.label}: kWh per day`)}` : ''}
+        ${pdays.length ? `<div class="small" style="margin-top:10px">kWh per day (HPSEBL portal, last ${pdays.length} days)</div>${kwhBars(pdays, `${m.label}: kWh per day from the portal`)}` : ''}
+        ${months.length ? `<div class="small" style="margin-top:10px">Months (HPSEBL portal)</div><div class="scroll"><table><tr><th>Month</th><th>kWh</th><th>kVAh</th><th>Peak demand</th><th>Sanctioned</th></tr>
+          ${months.map(x => `<tr><td>${esc(x.month)}</td><td>${n(x.kwh, 1)}</td><td>${n(x.kvah, 1)}</td><td>${n(x.kw, 2)} kW${x.sanction_kw && x.kw > x.sanction_kw ? ' <span class="pill bad">over</span>' : ''}</td><td>${x.sanction_kw != null ? n(x.sanction_kw, 0) + ' kW' : '–'}</td></tr>`).join('')}</table></div>` : ''}
+        ${(m.recent || []).length ? `<div class="small" style="margin-top:10px">Recent readings</div><div class="scroll"><table><tr><th>Meter time</th><th>kWh</th><th>Voltage</th><th>Current</th><th>Load</th></tr>
+          ${m.recent.slice(0, 12).map(x => `<tr><td>${esc(when(x.ts))}</td><td>${n(x.kwh, 2)}</td><td>${n(x.v, 1)} V</td><td>${n(x.a, 2)} A</td><td>~${n(x.va, 0)} VA</td></tr>`).join('')}</table></div>` : ''}
+        <div class="small" style="margin-top:8px">${[info.mtrno && 'Meter ' + esc(info.mtrno), info.mtrmake && esc(info.mtrmake), info.meterType && esc(info.meterType), info.tariffType && 'tariff ' + esc(info.tariffType), 'connection ' + esc(m.short)].filter(Boolean).join(' · ')}</div></div>`;
+    };
+    const intro = !d.configured ? 'Add the HPSEBL mobile number and password to start reading the meters.'
+      : !d.enabled ? 'The meters are off.'
+      : `Read every ${Math.round((st.interval_s || 600) / 60)} min${d.checked_at ? `, last ${esc(when(d.checked_at))}` : ''}. The meters report on their own schedule, so a reading can be some minutes old.`;
+    $('#view').innerHTML = `<div class="grid">
+      <div class="card wide"><div class="card-h"><h2>Electricity meters</h2><span class="spacer"></span>
+          <button class="act" id="em-read" ${d.enabled && d.configured ? '' : 'disabled'}>Read now</button>
+          <button class="act primary" id="em-set">${d.configured ? 'Settings…' : 'Set up…'}</button></div>
+        <div class="small">${intro}</div>
+        ${d.error ? `<div class="err small">${esc(d.error)}</div>` : ''}
+        ${real.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${real.map(m => `<span class="pill">${esc(m.label)}: ${m.last ? n(m.last.v, 0) + ' V · ' + (m.demand_kw != null ? n(m.demand_kw, 2) + ' kW' : '~' + n(m.last.va, 0) + ' VA') : '–'}${m.today_kwh != null ? ' · today ' + n(m.today_kwh, 1) + ' kWh' : ''}${m.bill && m.bill.amount != null ? ' · bill ~' + rupees(m.bill.amount) : ''}</span>`).join('')}</div>` : ''}</div>
+      ${real.map(card).join('')}
+      ${none.length ? `<div class="card wide small">No smart meter on ${none.map(m => esc(m.label)).join(', ')} (asked again every few hours).</div>` : ''}
+    </div>`;
+    $('#em-set').onclick = () => meterDialog(d);
+    $('#em-read').onclick = async () => {
+      try { await api('/api/meter/read', {method: 'POST'}); toast('Reading the meters…'); setTimeout(() => { if (tab === 'energy') load(); }, 8000); }
+      catch (e) { toast('Cannot read now: ' + e.message, 'bad'); }
+    };
   },
 
   async proxmox() {

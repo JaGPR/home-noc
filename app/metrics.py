@@ -13,6 +13,7 @@ Everything comes from what the NOC already reads (the router, app/usage.py, the 
   noc_wan_speedtest_mbps{wan,isp}                the last hourly speed test (app/speedwatch.py)
   noc_ont_rx_dbm / noc_ont_tx_dbm / noc_ont_temp_celsius{ont}   fibre modules
   noc_usage_since_seconds                        when counting began (unix time)
+  noc_meter_*{conid,name,meter}                  electricity meters (app/meter.py samples): kWh, V, A, VA, max demand
 """
 import time
 
@@ -32,6 +33,23 @@ HELP = {
     "noc_ont_tx_dbm": ("gauge", "Fibre module transmitted optical power"),
     "noc_ont_temp_celsius": ("gauge", "Fibre module temperature"),
     "noc_usage_since_seconds": ("gauge", "Unix time the data-used counting began"),
+    # electricity meters (app/meter.py); labels conid, name, meter
+    "noc_meter_kwh_total": ("counter", "Electricity meter import reading (kWh)"),
+    "noc_meter_export_kwh_total": ("counter", "Electricity meter export reading (kWh)"),
+    "noc_meter_voltage_volts": ("gauge", "Electricity meter voltage at its last reading"),
+    "noc_meter_current_amps": ("gauge", "Electricity meter current at its last reading"),
+    "noc_meter_apparent_power_va": ("gauge", "Voltage x current at the meter's last reading (an estimate of the load)"),
+    "noc_meter_max_demand_kw": ("gauge", "Electricity meter maximum demand"),
+    "noc_meter_reading_timestamp_seconds": ("gauge", "Unix time of the meter's last reading (its own clock)"),
+    "noc_meter_today_kwh": ("gauge", "kWh used today so far, from the meter's readings"),
+    "noc_meter_read_ok": ("gauge", "1 when the NOC's last read of the meter worked"),
+    "noc_meter_demand_kw": ("gauge", "Average demand in the meter's latest 15-minute block"),
+    "noc_meter_power_factor": ("gauge", "Power factor of the meter's latest 15-minute block"),
+    "noc_meter_peak_today_kw": ("gauge", "Highest 15-minute demand today"),
+    "noc_meter_month_peak_kw": ("gauge", "Highest demand this month (HPSEBL portal)"),
+    "noc_meter_sanctioned_kw": ("gauge", "The connection's sanctioned load"),
+    "noc_meter_predicted_bill_inr": ("gauge", "HPSEBL's predicted bill for this month (rupees)"),
+    "noc_meter_predicted_month_kwh": ("gauge", "HPSEBL's predicted energy use for this month"),
 }
 
 
