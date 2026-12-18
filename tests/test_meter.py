@@ -47,7 +47,15 @@ def jwt(exp_ms):
     return f"{b64({'alg': 'HS256'})}.{b64({'sub': '1', 'exp': exp_ms})}.sig"
 
 
-def live_raw(kwh="1000500.000", v="231.250", a="1.200", t="04-12-2026 10:00 PM", mtr="SA0000001"):
+def meter_clock(minutes=0):
+    """The meter's clock `minutes` from now, as the portal writes it. Readings stay fresh, so tests that run any
+    day get no "meter hasn't reported" alerts (a fixed 2026-12-04 time made them fail from that night on)."""
+    t = (int(time.time()) // 60 + minutes) * 60
+    return time.strftime("%d-%m-%Y %I:%M %p", time.localtime(t))
+
+
+def live_raw(kwh="1000500.000", v="231.250", a="1.200", t=None, mtr="SA0000001"):
+    t = t or meter_clock(-10)
     return {"mtrNumber": mtr, "mtrTime": t, "phase_current": a, "kwh": kwh, "maxkwh": str(float(kwh) / 1000) if kwh.replace(".", "").isdigit() else kwh, "maxkvah": "1100.250",
             "power_voltage": v, "md_kw": "1.900", "kwh_exp": "0.000"}
 
@@ -503,7 +511,7 @@ class Collector(unittest.TestCase):
         col = self.make()
         col.step(now=time.time())
         col.step(now=time.time() + 600)          # same meter time: nothing new
-        self.fake.live[A] = live_raw(kwh="1001000.000", t="04-12-2026 10:30 PM")
+        self.fake.live[A] = live_raw(kwh="1001000.000", t=meter_clock(-5))
         col.step(now=time.time() + 1200)
         lines = [json.loads(l) for l in (self.noc.VAR / "meter.jsonl").read_text().splitlines()]
         self.assertEqual([(l["conid"], l["kwh"]) for l in lines], [(A, 1000.5), (B, 500.0), (A, 1001.0)])
@@ -543,7 +551,7 @@ class Collector(unittest.TestCase):
         self.assertEqual(any("failing" in q for q in self.noc.queued), steps * 600 >= 600 * 2,
                          "the failing-read alert after fail_alert_min")
         del self.fake.entry_msg[A]
-        self.fake.live[A] = live_raw(kwh="1002000.000", t="04-12-2026 11:00 PM")
+        self.fake.live[A] = live_raw(kwh="1002000.000", t=meter_clock(-1))
         col.client.portals.clear()
         col.step(now=t + 600 * (steps + 1))
         m = {x["id"]: x for x in col.view()["meters"]}
@@ -565,8 +573,8 @@ class Collector(unittest.TestCase):
 
     def test_low_voltage_reaches_telegram(self):
         col = self.make({"demand_pct": 0})   # the fake load profile would also send demand alerts
-        for i, t in enumerate(["10:00", "10:15"]):
-            self.fake.live[A] = live_raw(v="185.000", t=f"04-12-2026 {t} PM")
+        for i, t in enumerate([meter_clock(-5), meter_clock(-1)]):
+            self.fake.live[A] = live_raw(v="185.000", t=t)
             col.step(now=time.time() + i * 600)
         self.assertEqual(len(self.noc.queued), 1)
         self.assertIn("Voltage low: 185 V", self.noc.queued[0])
