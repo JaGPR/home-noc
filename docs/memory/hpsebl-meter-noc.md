@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 459b45c6-50ac-45dc-8c00-e0aa749add25
-  modified: 2026-12-04T18:44:15.028Z
+  modified: 2026-12-18T13:10:00.000Z
 ---
 
 HPSEBL (Himachal electricity) iOS app API, captured with mitmproxy 2026-12-04: ios.hpseb.in/ios/ vc.php (appVersion 1.0.12) -> login.php (form email=<10-digit mobile>, password) -> coninfo.php (3 connections on the account) -> smart-meter-entry.php (loginID=conid, userMob) -> jwt-token.php (conid) -> Apraava portal https://apraavahps-consumerportal.hpseb.co.in:8443 getDashboardOnToken -> Bearer (~10 min) -> API/getDigitalSinglePhaseMeterData + API/getLastSevenDaysConsumption. Bills: billdttest.php / billlink.php -> PDF on www.hpseb.in (fetched without a cookie).
@@ -18,3 +18,4 @@ HPSEBL (Himachal electricity) iOS app API, captured with mitmproxy 2026-12-04: i
 - Still open: Grafana at 10.10.10.60 needs the new dashboard JSON copied to /var/lib/grafana/dashboards/ (its SSH host key is not in known_hosts; ask before trusting it). Repo changes uncommitted. Supply voltage there runs 249–261 V, above the default volt_high 250.
 
 Related: [[network-dashboard-plan]], [[dev-rules-testing]].
+- 2026-12-18 diagnosis (read-only): meter …5615 "Piche wala" (SA1087458, Sinhal) has had no reading since its 2026-12-17 23:30 reading (last good fetch 00:35). At 12:45 HPSEBL smart-meter-entry.php answered status=false, msg "SOAP API Error: Operation timed out after 20000 milliseconds" (HPSEBL's own backend timing out for that connection). hpsebl._open() treats ANY status=false as NoMeter, so meter.py parked the connection as "no smart meter" for NO_METER_RETRY_S (6 h) and "Read now" skips it; no "Reading failing" alert either (only the stale alert fired). The other two meters read fine at 18:30. FIXED 18:34 (branch fix/meter-timeout-not-no-meter): hpsebl.entry_refusal() raises EntryFailed (a plain failed read: retried every interval, "Reading failing" alert) when the msg looks like a backend failure (TRANSIENT_ENTRY_RE: timed out/SOAP/error/try again/unavailable...), NoMeter otherwise; 16 new ddt cases. Deployed to CT 106 (backups /opt/noc/hpsebl.py.bak-20261218-183430, /var/lib/noc/meter.json.bak-20261218-183430; cleared …5615 no_meter_at). Verified 18:35: all 3 meters read, …5615 at 18:00 3879.916 kWh — the meter itself was fine. Known: tests test_low_voltage_reaches_telegram and test_view_has_everything already fail on main (alert counts, look date-dependent).

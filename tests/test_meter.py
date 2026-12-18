@@ -90,6 +90,7 @@ class FakeHPSEBL:
         self.live = {A: live_raw(), B: live_raw("500000.000", "238.000", "0.500", mtr="SA0000002")}
         self.tokens_issued = 0
         self.fail_paths = set()         # portal paths answered with HTTP 500
+        self.entry_msg = {}             # conid -> smart-meter-entry.php answers status=false with this msg
         self.profile_days = []          # the dates getLoadProfile was asked for
         self.profile_for = {time.strftime("%Y-%m-%d"), time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))}
 
@@ -124,6 +125,8 @@ class FakeHPSEBL:
                 return answer(200, "".join(f"<option value='{c}'>{c}-{l}</option>" for c, l in self.connections))
             if name == "smart-meter-entry.php":
                 assert data["userMob"] == MOBILE
+                if data["loginID"] in self.entry_msg:
+                    return answer(200, {"status": False, "msg": self.entry_msg[data["loginID"]]})
                 ok = data["loginID"] in self.smart
                 return answer(200, {"status": ok, "msg": "Success" if ok else "No smart meter", "data": {"provider": "APRAAVA"}})
             if name == "jwt-token.php":
@@ -314,6 +317,29 @@ class ClientFlow(unittest.TestCase):
         with self.assertRaises(H.NoMeter):
             c.live(C3)
 
+    @data(("SOAP API Error: Operation timed out after 20000 milliseconds with 0 bytes received", H.EntryFailed),
+          ("Service Unavailable", H.EntryFailed), ("Please try again later", H.EntryFailed),
+          ("Connection refused", H.EntryFailed), ("Timeout", H.EntryFailed), ("Internal Server Error", H.EntryFailed),
+          ("No smart meter", H.NoMeter), ("No smart meter connected", H.NoMeter), ("", H.NoMeter), (None, H.NoMeter),
+          ("Not a smart meter consumer", H.NoMeter))
+    @unpack
+    def test_entry_refusal_kind(self, msg, kind):
+        ex = H.entry_refusal(msg)
+        self.assertIs(type(ex), kind)
+        self.assertEqual(isinstance(ex, H.AuthError), kind is H.NoMeter, "a backend failure is not a refused login")
+
+    def test_entry_refusal_message_is_bounded(self):
+        self.assertLess(len(str(H.entry_refusal("SOAP error " + "x" * 5000))), 300)
+
+    @data(("SOAP API Error: Operation timed out after 20000 milliseconds", H.EntryFailed), ("No smart meter", H.NoMeter))
+    @unpack
+    def test_live_raises_by_entry_answer(self, msg, kind):
+        c, f = client()
+        f.entry_msg[A] = msg
+        with self.assertRaises(kind):
+            c.live(A)
+        self.assertEqual(f.calls.count("login.php"), 1, "no second login for an entry refusal")
+
     @data("http://evil.example", "https://x.example/path", "javascript:alert(1)")
     def test_unexpected_portal_address_refused(self, durl):
         c, f = client()
@@ -498,6 +524,31 @@ class Collector(unittest.TestCase):
         col.client.portals.clear()
         col.step(now=t + M.NO_METER_RETRY_S + 1)
         self.assertEqual(self.fake.calls.count("smart-meter-entry.php") - n, 5, "C3 asked again after the retry time")
+
+    @data(1, 3)
+    def test_entry_timeout_is_a_failed_read_not_no_meter(self, steps):
+        """2026-12-18: HPSEBL's SOAP time-out parked a working meter as "no smart meter" for 6 hours."""
+        col = self.make({"fail_alert_min": 10})
+        t = time.time()
+        col.step(now=t)
+        self.fake.entry_msg[A] = "SOAP API Error: Operation timed out after 20000 milliseconds with 0 bytes received"
+        for i in range(steps):
+            col.client.portals.clear()
+            n = self.fake.calls.count("smart-meter-entry.php")
+            col.step(now=t + 600 * (i + 1))
+            self.assertEqual(self.fake.calls.count("smart-meter-entry.php") - n, 2, "A asked again every read")
+        m = {x["id"]: x for x in col.view()["meters"]}
+        self.assertFalse(m[A]["no_meter"])
+        self.assertIn("timed out", m[A]["error"])
+        self.assertEqual(any("failing" in q for q in self.noc.queued), steps * 600 >= 600 * 2,
+                         "the failing-read alert after fail_alert_min")
+        del self.fake.entry_msg[A]
+        self.fake.live[A] = live_raw(kwh="1002000.000", t="04-12-2026 11:00 PM")
+        col.client.portals.clear()
+        col.step(now=t + 600 * (steps + 1))
+        m = {x["id"]: x for x in col.view()["meters"]}
+        self.assertIsNone(m[A]["error"])
+        self.assertEqual(m[A]["last"]["kwh"], 1002.0)
 
     def test_only_the_chosen_connections(self):
         col = self.make({"connections": [B]})

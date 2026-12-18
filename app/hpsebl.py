@@ -49,6 +49,24 @@ class NoMeter(AuthError):
     """This connection has no smart meter on the portal."""
 
 
+class EntryFailed(Exception):
+    """HPSEBL could not open the connection's meter this time (its own server timed out or failed): try again soon."""
+
+
+# smart-meter-entry.php answers status=false both for "no smart meter" and when HPSEBL's own backend fails,
+# e.g. "SOAP API Error: Operation timed out after 20000 milliseconds with 0 bytes received" (seen 2026-12-18).
+TRANSIENT_ENTRY_RE = re.compile(r"time[ds]?[ -]?out|soap|error|exception|try again|unavailable|busy|could not connect|"
+                                r"connection (refused|reset|failed|closed)", re.I)
+
+
+def entry_refusal(msg):
+    """The exception for a refused smart-meter-entry.php: NoMeter, or EntryFailed when HPSEBL itself failed."""
+    msg = str(msg or "").strip()
+    if msg and TRANSIENT_ENTRY_RE.search(msg):
+        return EntryFailed(f"HPSEBL could not open this meter right now ({msg[:200]})")
+    return NoMeter(f"no smart meter for this connection ({msg[:200] or 'refused'})")
+
+
 def jwt_expiry(token):
     """A JWT's expiry as Unix seconds, or None. The portal writes it in milliseconds."""
     try:
@@ -285,7 +303,7 @@ class Client:
             try:
                 entry = self._ios("smart-meter-entry.php", ACCEPT_JSON, {"loginID": cid, "userMob": self.mobile}).json()
                 if not entry.get("status"):
-                    raise NoMeter(f"no smart meter for this connection ({entry.get('msg') or 'refused'})")
+                    raise entry_refusal(entry.get("msg"))
                 tok = self._ios("jwt-token.php", ACCEPT_JSON, {"conid": cid}).json()
                 break
             except NoMeter:
